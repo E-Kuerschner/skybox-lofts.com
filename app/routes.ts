@@ -12,6 +12,12 @@ export default [
   route("api/auth/*", "routes/auth.ts"),
   route("documentUpload", "routes/documentUpload.ts"),
   route("documentDelete", "routes/documentDelete.ts"),
+  // One-time guests get these pages and nothing else
+  ...prefix("guest", [
+    index("routes/Guest/index.tsx"),
+    route("accept", "routes/Guest/Accept.tsx"),
+    route("download", "routes/guestDownload.ts"),
+  ]),
   ...prefix("resident", [
     route("login", "routes/ResidentLogin.tsx"),
     layout("routes/ResidentLayout.tsx", [
@@ -25,7 +31,10 @@ export default [
         index("routes/Contractors/index.tsx"),
         route("photo", "routes/contractorPhoto.ts"),
       ]),
-      route("management", "routes/ResidentManagement/index.tsx"),
+      ...prefix("management", [
+        index("routes/ResidentManagement/index.tsx"),
+        route("guests", "routes/ResidentManagement/guestActions.ts"),
+      ]),
       route("activity", "routes/Activity/index.tsx"),
       route("preferences", "routes/Preferences/index.tsx"),
     ]),

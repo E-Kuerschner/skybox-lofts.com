@@ -7,13 +7,15 @@ import { cn } from "~/util/ui/utils";
  * - positive: done or went well, e.g. "Verified", "Message sent".
  * - warning: waiting or needs a look, e.g. "Invite pending".
  * - error: went wrong, e.g. a failed save.
+ * - neutral: just information, or something that's over, e.g. "Visit used".
  */
-export type StatusTone = "positive" | "warning" | "error";
+export type StatusTone = "positive" | "warning" | "error" | "neutral";
 
 const toneClasses: Record<StatusTone, string> = {
   positive: "bg-positive text-positive-foreground border-positive-border",
   warning: "bg-warning text-warning-foreground border-warning-border",
   error: "bg-error text-error-foreground border-error-border",
+  neutral: "bg-muted text-foreground border-border",
 };
 
 /**

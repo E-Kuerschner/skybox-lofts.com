@@ -10,8 +10,12 @@ import { sendInviteEmail } from "~/email/sendInviteEmail.server";
 import { ActionButton } from "~/components/ActionButton";
 import { Button } from "~/components/ui/button";
 import { FilterChips } from "~/components/FilterChips";
+import { ListHeading } from "~/components/ListHeading";
 import { NoContent } from "~/components/NoContent";
 import { SearchInput } from "~/components/SearchInput";
+import { SegmentedToggle } from "~/components/SegmentedToggle";
+import { TabBar, TabBarTab } from "~/components/TabBar";
+import { Tabs, TabsContent } from "~/components/ui/tabs";
 import {
   OverlayBody,
   OverlayFooter,
@@ -24,6 +28,8 @@ import { useStatusBanner } from "~/components/crud/ActionStatusBanner";
 import { ConfirmActionDialog } from "~/components/crud/ConfirmActionDialog";
 import { CRUD_RECORD_ID_FIELD } from "~/components/crud/CrudFormDialog";
 import * as schema from "../../../database/schema";
+import { fetchGuests, revokeOpenInvitesFor } from "./guests.server";
+import { GuestsTab } from "./GuestsTab";
 import { ResidentDetail } from "./ResidentDetail";
 import { ResidentForm } from "./ResidentForm";
 import { ResidentList } from "./ResidentList";
@@ -55,7 +61,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const db = getDatabase(context);
 
   // Fetch all users with their board positions in a single query using LEFT JOIN
-  const usersWithBoardInfo = await db
+  const rows = await db
     .select({
       id: schema.users.id,
       name: schema.users.name,
@@ -74,15 +80,13 @@ export async function loader({ request, context }: Route.LoaderArgs) {
       schema.boardMembers,
       eq(schema.users.id, schema.boardMembers.userId),
     )
-    .all()
-    .then((results) =>
-      results.map((row) => ({
-        ...row,
-        isBoardMember: row.boardPosition !== null,
-      })),
-    );
+    .all();
+  const usersWithBoardInfo = rows.map((row) => ({
+    ...row,
+    isBoardMember: row.boardPosition !== null,
+  }));
 
-  return { users: usersWithBoardInfo };
+  return { users: usersWithBoardInfo, guests: await fetchGuests(db) };
 }
 
 async function handleDeleteUser(
@@ -205,6 +209,9 @@ async function handleCreateUser(
         role,
       }),
     );
+
+    // Residents have their own way in, so a guest invite has no more use
+    await revokeOpenInvitesFor(email, actorUserId, db);
 
     // Send invite email
     await sendInviteEmail(context.cloudflare.env, email, firstName, name);
@@ -340,10 +347,55 @@ export async function action({ request, context }: Route.ActionArgs) {
   return { error: "Invalid intent" };
 }
 
+type ManagementTab = "residents" | "guests";
+
 export default function ResidentManagement({
   loaderData,
   actionData,
 }: Route.ComponentProps) {
+  const [tab, setTab] = useState<ManagementTab>("residents");
+  const { users, guests } = loaderData;
+
+  return (
+    <Tabs
+      value={tab}
+      onValueChange={(value) => setTab(value as ManagementTab)}
+      className="gap-5"
+    >
+      <SegmentedToggle
+        ariaLabel="Which list to show"
+        stretch
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: "residents", label: "Residents", count: users.length },
+          { value: "guests", label: "One-time guests", count: guests.length },
+        ]}
+        className="md:hidden"
+      />
+      <TabBar className="hidden md:inline-flex">
+        <TabBarTab value="residents" label="Residents" count={users.length} />
+        <TabBarTab
+          value="guests"
+          label="One-time guests"
+          count={guests.length}
+        />
+      </TabBar>
+
+      <TabsContent value="residents">
+        <ResidentsTab loaderData={loaderData} actionData={actionData} />
+      </TabsContent>
+      <TabsContent value="guests">
+        <GuestsTab guests={guests} />
+      </TabsContent>
+    </Tabs>
+  );
+}
+
+function ResidentsTab({
+  loaderData,
+  actionData,
+}: Pick<Route.ComponentProps, "loaderData" | "actionData">) {
   const navigation = useNavigation();
   const [newUserFirstName, setNewUserFirstName] = useState("");
   const [newUserLastName, setNewUserLastName] = useState("");
@@ -514,29 +566,22 @@ export default function ResidentManagement({
         />
       )}
 
-      {/* Phones: heading and button share a row, help text below. Larger
-          screens: heading over help text, button off to the right. */}
-      <div className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1">
-        <h2 className="text-xl font-semibold">
-          Residents{" "}
-          <span className="font-normal text-muted-foreground">
-            · {optimisticUsers.length}
-          </span>
-        </h2>
-        <Button
-          variant="secondary"
-          onClick={handleNewUser}
-          className="h-11 md:row-span-2 md:h-10 md:self-end"
-        >
-          <UserPlusIcon />
-          <span className="md:hidden">Invite</span>
-          <span className="hidden md:inline">Invite Resident</span>
-        </Button>
-        <p className="col-span-2 max-w-2xl text-sm text-muted-foreground md:col-span-1">
-          Everyone who can sign in to the website. Double-check that each email
-          belongs to a real resident before you invite them.
-        </p>
-      </div>
+      <ListHeading
+        title="Residents"
+        count={optimisticUsers.length}
+        description="Everyone who can sign in to the website. Double-check that each email belongs to a real resident before you invite them."
+        action={
+          <Button
+            variant="secondary"
+            onClick={handleNewUser}
+            className="h-11 md:row-span-2 md:h-10 md:self-end"
+          >
+            <UserPlusIcon />
+            <span className="md:hidden">Invite</span>
+            <span className="hidden md:inline">Invite Resident</span>
+          </Button>
+        }
+      />
 
       <PendingInvitesBanner
         pending={pendingUsers}
@@ -561,9 +606,7 @@ export default function ResidentManagement({
           selectedValues={[residentFilter]}
           // One chip at a time; tapping the selected chip goes back to All
           onToggle={(value) =>
-            setResidentFilter((current) =>
-              current === value ? "all" : value,
-            )
+            setResidentFilter((current) => (current === value ? "all" : value))
           }
           scroll
           className="-mx-3 px-3 [scrollbar-width:none] md:mx-0 md:flex-wrap md:px-0"
@@ -580,13 +623,13 @@ export default function ResidentManagement({
               onOpenDetails={setDetailUser}
               onEdit={(user) => handleEditUser(user)}
               onRemove={setUserToRemove}
-                  />
+            />
           </div>
           <div className="md:hidden">
             <ResidentList
               residents={filteredUsers}
               onOpenDetails={setDetailUser}
-                  />
+            />
           </div>
         </>
       )}

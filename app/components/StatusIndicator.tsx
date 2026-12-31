@@ -5,6 +5,7 @@ const toneClasses: Record<StatusTone, { text: string; dot: string }> = {
   positive: { text: "text-positive-foreground", dot: "bg-positive-foreground" },
   warning: { text: "text-warning-foreground", dot: "bg-warning-foreground" },
   error: { text: "text-error-foreground", dot: "bg-error-foreground" },
+  neutral: { text: "text-muted-foreground", dot: "bg-muted-foreground" },
 };
 
 /**

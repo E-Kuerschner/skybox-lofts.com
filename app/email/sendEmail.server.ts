@@ -8,6 +8,8 @@ export async function sendEmail(
   to: string,
   subject: string,
   template: EmailTemplate,
+  /** Where replies go. Without it they reach nobody. */
+  options: { replyTo?: string } = {},
 ) {
   if (import.meta.env.DEV) {
     console.log(template.debugMessage);
@@ -20,6 +22,7 @@ export async function sendEmail(
     to: [to],
     subject,
     html: template.html,
+    replyTo: options.replyTo,
   });
 
   if (error) {

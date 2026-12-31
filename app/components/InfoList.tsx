@@ -24,6 +24,8 @@ type InfoRowProps = {
   /** Small heading above the value, e.g. "Email". */
   label: string;
   value: React.ReactNode;
+  /** A quieter line below the value, e.g. when a status changes. */
+  detail?: React.ReactNode;
   /** Makes the value a link, e.g. a `mailto:`. */
   href?: string;
   /** Open `href` in a new tab, for websites and maps. */
@@ -50,6 +52,7 @@ type InfoRowProps = {
 export function InfoRow({
   label,
   value,
+  detail,
   href,
   newTab = false,
   trailing,
@@ -61,6 +64,9 @@ export function InfoRow({
     <>
       <span className="text-xs text-muted-foreground">{label}</span>
       <span className="truncate font-medium">{value}</span>
+      {detail && (
+        <span className="text-[13px] text-muted-foreground">{detail}</span>
+      )}
     </>
   );
 
