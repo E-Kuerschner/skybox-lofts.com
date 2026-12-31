@@ -78,9 +78,5 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 
 export default function ResidentLogin({ loaderData }: Route.ComponentProps) {
   const magicLinkEmailSent = loaderData.magicLinkEmailSent ?? false;
-  return (
-    <main className="flex flex-col items-center justify-center min-h-screen site-bg">
-      <SignInForm magicLinkEmailSent={magicLinkEmailSent} />
-    </main>
-  );
+  return <SignInForm magicLinkEmailSent={magicLinkEmailSent} />;
 }

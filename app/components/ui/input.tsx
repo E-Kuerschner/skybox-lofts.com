@@ -17,9 +17,33 @@ type InputProps = React.ComponentProps<"input"> & {
    * part of the value, e.g. a file's ".pdf" ending.
    */
   suffix?: React.ReactNode;
+  /** A short hint shown under the field, and read out with it. */
+  helperText?: React.ReactNode;
 };
 
-function Input({ className, type, suffix, ...props }: InputProps) {
+function Input({ helperText, ...props }: InputProps) {
+  const helperId = React.useId();
+  if (!helperText) return <InputField {...props} />;
+
+  return (
+    <div className="flex w-full flex-col gap-2">
+      <InputField
+        {...props}
+        aria-describedby={cn(props["aria-describedby"], helperId)}
+      />
+      <p id={helperId} className="text-[13px] text-muted-foreground">
+        {helperText}
+      </p>
+    </div>
+  );
+}
+
+function InputField({
+  className,
+  type,
+  suffix,
+  ...props
+}: Omit<InputProps, "helperText">) {
   if (suffix) {
     // The border moves to the wrapper so the box, focus ring and invalid
     // state cover the suffix too. `className` still sizes the whole field.

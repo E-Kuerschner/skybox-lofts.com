@@ -40,6 +40,13 @@ export type DocumentFile = {
   uploaded: string;
 };
 
+/** One section of the document list. */
+export type DocumentGroupData = {
+  category: DocumentCategory;
+  label: string;
+  files: DocumentFile[];
+};
+
 export const MAX_DOCUMENT_SIZE = 10 * 1024 * 1024; // 10MB
 
 export const ACCEPTED_DOCUMENT_TYPES =

@@ -25,11 +25,60 @@ export const boardMemberRelations = relations(boardMembers, ({ one }) => ({
   }),
 }));
 
+/**
+ * One-time guest access: people who don't live here but need to read building
+ * documents for a while, like an attorney during a sale.
+ *
+ * Guests are kept apart from `users` on purpose, so nothing that works on
+ * residents can ever pick up a guest. Each invite is its own row; inviting
+ * someone again adds another, and the older rows are their history. Where an
+ * invite stands is worked out from its dates (see `inviteStatus`).
+ */
+export const guestInvites = sqliteTable(
+  "guest_invites",
+  {
+    id: integer("id", { mode: "number" }).primaryKey({ autoIncrement: true }),
+    firstName: text("first_name").notNull(),
+    lastName: text("last_name").notNull(),
+    email: text("email").notNull(), // Always lowercase
+    reason: text("reason").notNull(), // For admins only; never shown to the guest
+    // Hashes, so reading the database doesn't give anyone a working link or
+    // cookie. The session one is set when the guest signs in.
+    tokenHash: text("token_hash").notNull(),
+    sessionTokenHash: text("session_token_hash"),
+    // Ids of the admins involved. Not foreign keys, so removing an admin
+    // leaves the history alone.
+    invitedBy: text("invited_by").notNull(),
+    revokedBy: text("revoked_by"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .$defaultFn(() => new Date())
+      .notNull(),
+    expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+    signedInAt: integer("signed_in_at", { mode: "timestamp_ms" }),
+    accessEndsAt: integer("access_ends_at", { mode: "timestamp_ms" }),
+    revokedAt: integer("revoked_at", { mode: "timestamp_ms" }),
+  },
+  (table) => [
+    uniqueIndex("guest_invites_token_hash_unique").on(table.tokenHash),
+    uniqueIndex("guest_invites_session_token_hash_unique").on(
+      table.sessionTokenHash,
+    ),
+    index("guest_invites_email_idx").on(table.email),
+  ],
+);
+
+/**
+ * Who did what. Each entry was done by either a resident (`userId`) or a
+ * one-time guest (`guestInviteId`), never both, so a guest's actions are never
+ * put down to a resident.
+ */
 export const activityLogs = sqliteTable("activity_logs", {
   id: integer("id", { mode: "number" }).primaryKey({ autoIncrement: true }),
-  userId: text("user_id")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
+  userId: text("user_id").references(() => users.id, { onDelete: "cascade" }),
+  guestInviteId: integer("guest_invite_id", { mode: "number" }).references(
+    () => guestInvites.id,
+    { onDelete: "cascade" },
+  ),
   action: text("action").notNull(), // 'created', 'updated', 'deleted'
   entityType: text("entity_type").notNull(), // 'resident', 'document', 'board_member'
   entityId: text("entity_id"), // ID of affected entity (nullable)

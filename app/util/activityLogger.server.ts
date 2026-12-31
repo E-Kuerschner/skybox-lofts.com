@@ -1,5 +1,19 @@
-type ActivityAction = "created" | "updated" | "deleted" | "invited";
-type EntityType = "resident" | "document" | "board_member" | "contractor";
+type ActivityAction =
+  | "created"
+  | "updated"
+  | "deleted"
+  | "invited"
+  | "signed_in"
+  | "revoked";
+type EntityType =
+  | "resident"
+  | "document"
+  | "board_member"
+  | "contractor"
+  | "guest";
+
+/** Who did it: a resident's user id, or a one-time guest's invite. */
+type Actor = string | { guestInviteId: number };
 
 interface ActivityMetadata {
   residentName?: string;
@@ -21,17 +35,21 @@ interface ActivityMetadata {
   contractorName?: string;
   serviceCount?: number;
   photoCount?: number;
+  // One-time guest fields
+  guestName?: string;
+  reason?: string;
+  accessEndsAt?: string;
 }
 
 export function createActivityLogData(
-  userId: string,
+  actor: Actor,
   action: ActivityAction,
   entityType: EntityType,
   entityId: string | null,
   metadata: ActivityMetadata,
 ) {
   return {
-    userId,
+    ...(typeof actor === "string" ? { userId: actor } : actor),
     action,
     entityType,
     entityId,

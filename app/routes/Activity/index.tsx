@@ -20,8 +20,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "~/components/ui/select";
+import { Chip } from "~/components/Chip";
 import { NoContent } from "~/components/NoContent";
-import { activityLogs, users } from "../../../database/schema";
+import { formatShortDate } from "~/util/buildingDates";
+import { activityLogs, guestInvites, users } from "../../../database/schema";
 
 const ITEMS_PER_PAGE = 50;
 
@@ -71,24 +73,29 @@ export async function loader({ request, context }: Route.LoaderArgs) {
       createdAt: activityLogs.createdAt,
       userName: users.name,
       userEmail: users.email,
+      // Set instead of the user when a one-time guest did it
+      guestFirstName: guestInvites.firstName,
+      guestLastName: guestInvites.lastName,
+      guestEmail: guestInvites.email,
     })
     .from(activityLogs)
     .leftJoin(users, eq(activityLogs.userId, users.id))
+    .leftJoin(guestInvites, eq(activityLogs.guestInviteId, guestInvites.id))
     .where(conditions.length > 0 ? and(...conditions) : undefined)
     .orderBy(desc(activityLogs.createdAt))
     .limit(ITEMS_PER_PAGE)
     .offset(offset)
     .all();
 
-  // Fetch unique users who have activity
+  // Fetch unique users who have activity. Entries made by guests have no user.
   const uniqueUsers = await db
     .selectDistinct({
-      userId: activityLogs.userId,
+      userId: users.id,
       userName: users.name,
       userEmail: users.email,
     })
     .from(activityLogs)
-    .leftJoin(users, eq(activityLogs.userId, users.id))
+    .innerJoin(users, eq(activityLogs.userId, users.id))
     .orderBy(users.name)
     .all();
 
@@ -139,13 +146,16 @@ function formatEntityType(entityType: string): string {
       return "Board Member";
     case "contractor":
       return "Contractor";
+    case "guest":
+      return "Guest";
     default:
       return entityType;
   }
 }
 
 function formatAction(action: string): string {
-  return action.charAt(0).toUpperCase() + action.slice(1);
+  const words = action.replaceAll("_", " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 function formatDetails(
@@ -176,6 +186,13 @@ function formatDetails(
         return `${assignedName} - ${position}`;
       case "contractor":
         return data.contractorName || "Unknown";
+      case "guest":
+        if (action === "signed_in") {
+          return data.accessEndsAt
+            ? `Used one-time invite · access until ${formatShortDate(new Date(data.accessEndsAt))}`
+            : "Used one-time invite";
+        }
+        return [data.guestName, data.reason].filter(Boolean).join(" · ");
       default:
         return "-";
     }
@@ -225,9 +242,8 @@ export default function Activity({ loaderData }: Route.ComponentProps) {
     <div className="flex flex-col gap-6">
       <div className="bg-white rounded-xl px-4 pt-4 border-1 pb-8 shadow-md">
         <p className="mb-8 text-muted-foreground">
-          View all activity performed by admins on the platform. This includes
-          creating, updating, and deleting residents, documents, board members,
-          and contractors.
+          View all activity on the platform: what admins created, updated and
+          deleted, plus every one-time guest invite and guest sign-in.
         </p>
 
         {/* Filters */}
@@ -255,6 +271,7 @@ export default function Activity({ loaderData }: Route.ComponentProps) {
               <SelectItem value="document">Document</SelectItem>
               <SelectItem value="board_member">Board Member</SelectItem>
               <SelectItem value="contractor">Contractor</SelectItem>
+              <SelectItem value="guest">Guest</SelectItem>
             </SelectContent>
           </Select>
           <Select value={actionFilter} onValueChange={setActionFilter}>
@@ -267,6 +284,8 @@ export default function Activity({ loaderData }: Route.ComponentProps) {
               <SelectItem value="updated">Updated</SelectItem>
               <SelectItem value="deleted">Deleted</SelectItem>
               <SelectItem value="invited">Invited</SelectItem>
+              <SelectItem value="signed_in">Signed in</SelectItem>
+              <SelectItem value="revoked">Revoked</SelectItem>
             </SelectContent>
           </Select>
           <Button onClick={handleFilterChange} variant="secondary">
@@ -298,11 +317,16 @@ export default function Activity({ loaderData }: Route.ComponentProps) {
                   <TableRow key={activity.id}>
                     <TableCell>
                       <div className="flex flex-col">
-                        <span className="font-medium">
-                          {activity.userName || "Unknown"}
+                        <span className="flex items-center gap-2 font-medium">
+                          {activity.guestEmail
+                            ? `${activity.guestFirstName} ${activity.guestLastName}`
+                            : activity.userName || "Unknown"}
+                          {activity.guestEmail && (
+                            <Chip variant="neutral">Guest</Chip>
+                          )}
                         </span>
                         <span className="text-sm text-muted-foreground">
-                          {activity.userEmail}
+                          {activity.guestEmail ?? activity.userEmail}
                         </span>
                       </div>
                     </TableCell>
